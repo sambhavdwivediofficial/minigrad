@@ -101,7 +101,7 @@ Zero-pads a `[N, C, H, W]` tensor by `padding` on every side of `H` and `W`. *Co
 2-D convolution over `[N, C_in, H, W] -> [N, C_out, H_out, W_out]`. Built on `.unfold2d()` (window extraction) + `reshape` + a single batched `matmul` + `transpose` — the only hand-derived gradient rule involved is `unfold2d`'s own. See [`docs/architecture.md`](architecture.md#11-unfold2d-the-one-new-hand-derived-op-added-for-speed). Raises `ValueError` on non-positive channel/kernel sizes or invalid stride/padding.
 
 ### `class MaxPool2d(kernel_size, stride=None)` / `class AvgPool2d(kernel_size, stride=None)`
-Non-overlapping (or strided) spatial pooling over `[N, C, H, W]`. `stride` defaults to `kernel_size`. *Composed* via slicing + `reshape` + `.max(axis=...)` / `.mean(axis=...)`.
+Non-overlapping (or strided) spatial pooling over `[N, C, H, W]`. `stride` defaults to `kernel_size`. *Composed* via `.unfold2d()` + `reshape` + `.max(axis=-1)` / `.mean(axis=-1)`.
 
 ### `class Embedding(num_embeddings, embedding_dim, seed=None)`
 A lookup table: `forward(indices)` returns `weight[indices]` via `Tensor.__getitem__`'s fancy-indexing gradient (repeated indices correctly accumulate gradient — this is literally what makes a gather differentiable). `indices` is a plain integer array (or `Tensor` of indices), any shape; output shape is `indices.shape + (embedding_dim,)`.
