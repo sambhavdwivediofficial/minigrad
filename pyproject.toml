@@ -4,9 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "minigrad-framework"
-version = "0.2.0"
-description = "A tiny educational NumPy-based deep learning framework"
+version = "0.3.0"
+description = "A educational NumPy-based deep learning framework: autograd, CNN/RNN/Transformer layers, and second-order gradients, built from scratch to learn how real frameworks work"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.10"
+
 dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
