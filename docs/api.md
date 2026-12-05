@@ -101,7 +101,7 @@ Zero-pads a `[N, C, H, W]` tensor by `padding` on every side of `H` and `W`. *Co
 2-D convolution over `[N, C_in, H, W] -> [N, C_out, H_out, W_out]`. Built on `.unfold2d()` (window extraction) + `reshape` + a single batched `matmul` + `transpose` — the only hand-derived gradient rule involved is `unfold2d`'s own. See [`docs/architecture.md`](architecture.md#11-unfold2d-the-one-new-hand-derived-op-added-for-speed). Raises `ValueError` on non-positive channel/kernel sizes or invalid stride/padding.
 
 ### `class MaxPool2d(kernel_size, stride=None)` / `class AvgPool2d(kernel_size, stride=None)`
-Non-overlapping (or strided) spatial pooling over `[N, C, H, W]`. `stride` defaults to `kernel_size`. *Composed* via `.unfold2d()` + `reshape` + `.max(axis=-1)` / `.mean(axis=-1)`.
+Non-overlapping (or strided) spatial pooling over `[N, C, H, W]`. `stride` defaults to `kernel_size`. *Composed* via slicing + `reshape` + `.max(axis=...)` / `.mean(axis=...)`.
 
 ### `class Embedding(num_embeddings, embedding_dim, seed=None)`
 A lookup table: `forward(indices)` returns `weight[indices]` via `Tensor.__getitem__`'s fancy-indexing gradient (repeated indices correctly accumulate gradient — this is literally what makes a gather differentiable). `indices` is a plain integer array (or `Tensor` of indices), any shape; output shape is `indices.shape + (embedding_dim,)`.
@@ -233,7 +233,7 @@ Plain dataclass: `.train_loss`, `.val_loss`, `.train_metrics`, `.val_metrics` �
 
 ## `minigrad.autograd`
 
-Second-order autodiff, built on `Tensor.backward(create_graph=True)` (see [`docs/architecture.md`](architecture.md#9-second-order-autodiff-differentiating-through-backward-itself) for how that works internally). Every op in the project — including `Conv2d`, `MaxPool2d`, and `AvgPool2d` — supports `create_graph=True` now; every function below works through any model built from this library's layers, with no remaining restriction.
+Second-order autodiff, built on `Tensor.backward(create_graph=True)` (see [`docs/architecture.md`](architecture.md#9-second-order-autodiff-differentiating-through-backward-itself) for how that works internally). Every function below works through `Linear`, `LayerNorm`, `BatchNorm1d`, `Dropout`, `Embedding`, every loss function, and the full `RNN`/`LSTM`/`GRU` sequence wrappers; it does not yet work through a forward pass that used `.unfold2d()` (so not through `Conv2d`, `MaxPool2d`, `AvgPool2d`) — see `LIMITATIONS.md`.
 
 ### `grad(output: Tensor, inputs: Tensor | Sequence[Tensor], create_graph=False)`
 Convenience wrapper: zeroes `.grad` on every tensor in `inputs`, calls `output.backward(create_graph=create_graph)`, and returns the resulting `.grad` for each input (a single value if `inputs` was a single `Tensor`, a list otherwise). `output` must be a scalar `Tensor`; every tensor in `inputs` must have `requires_grad=True`. Chaining two calls — the second with `create_graph=False` on a scalar built from the first call's (Tensor-valued) result — is how to get a second derivative without touching `.backward()` directly.
