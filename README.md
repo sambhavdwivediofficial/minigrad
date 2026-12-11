@@ -12,6 +12,7 @@ MiniGrad is an educational, NumPy-backed neural-network framework. It implements
 | [`docs/api.md`](docs/api.md) | Full reference for every public class and function in the package |
 | [`docs/examples.md`](docs/examples.md) | Every script in `examples/`, the command to run it, and its actual output (including the result images) |
 | [`LIMITATIONS.md`](LIMITATIONS.md) | What this project intentionally does not do, and why |
+| [`PUBLISHING.md`](PUBLISHING.md) | How to build and publish this package to PyPI |
 
 ## What this project teaches
 
