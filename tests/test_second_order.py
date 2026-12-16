@@ -263,3 +263,99 @@ def test_hessian_and_hvp_reject_non_1d_input():
         hessian(f, x2d)
     with pytest.raises(ValueError):
         hvp(f, x2d, np.zeros((2, 2)))
+
+
+def test_hessian_accepts_a_list_of_tensors_with_different_shapes():
+    A = np.array([[4.0, 1.0], [1.0, 3.0]])
+
+    def f(params):
+        w, b = params
+        quad = (w.reshape(1, 2) @ (Tensor(A) @ w.reshape(2, 1))).reshape(())
+        return quad + (b ** 2).sum()
+
+    w = Tensor([1.0, 1.0])
+    b = Tensor([[2.0, -1.0]])
+    H = hessian(f, [w, b])
+    assert H.shape == (4, 4)
+    np.testing.assert_allclose(H[:2, :2], A + A.T, atol=1e-8)
+    np.testing.assert_allclose(H[2:, 2:], 2 * np.eye(2), atol=1e-8)
+    np.testing.assert_allclose(H[:2, 2:], np.zeros((2, 2)), atol=1e-8)
+    np.testing.assert_allclose(H[2:, :2], np.zeros((2, 2)), atol=1e-8)
+
+
+def test_hessian_multi_tensor_matches_independent_finite_difference():
+    def f(params):
+        a, b = params
+        return (a ** 3).sum() + (a * b).sum() + (b ** 2).sum()
+
+    def flat_grad_at(av, bv):
+        at = Tensor(av, requires_grad=True)
+        bt = Tensor(bv, requires_grad=True)
+        loss = (at ** 3).sum() + (at * bt).sum() + (bt ** 2).sum()
+        loss.backward()
+        return np.concatenate([at.grad.copy(), bt.grad.copy()])
+
+    a0 = np.array([1.5, -0.5])
+    b0 = np.array([0.3, 2.0])
+    flat0 = np.concatenate([a0, b0])
+    eps = 1e-4
+    n = flat0.size
+    numeric = np.zeros((n, n))
+    for i in range(n):
+        plus, minus = flat0.copy(), flat0.copy()
+        plus[i] += eps
+        minus[i] -= eps
+        numeric[i] = (flat_grad_at(plus[:2], plus[2:]) - flat_grad_at(minus[:2], minus[2:])) / (2 * eps)
+
+    analytic = hessian(f, [Tensor(a0), Tensor(b0)])
+    np.testing.assert_allclose(analytic, numeric, atol=1e-3)
+
+
+def test_hvp_accepts_a_list_of_tensors():
+    A = np.array([[4.0, 1.0], [1.0, 3.0]])
+
+    def f(params):
+        w, b = params
+        quad = (w.reshape(1, 2) @ (Tensor(A) @ w.reshape(2, 1))).reshape(())
+        return quad + (b ** 2).sum()
+
+    w = Tensor([1.0, 1.0])
+    b = Tensor([[2.0, -1.0]])
+    v_w = np.array([1.0, -2.0])
+    v_b = np.array([[0.5, 0.5]])
+    hw, hb = hvp(f, [w, b], [v_w, v_b])
+    np.testing.assert_allclose(hw, (A + A.T) @ v_w, atol=1e-8)
+    np.testing.assert_allclose(hb, 2 * v_b, atol=1e-8)
+
+
+def test_hvp_rejects_mismatched_v_structure():
+    def f(params):
+        a, b = params
+        return (a ** 2).sum() + (b ** 2).sum()
+
+    a, b = Tensor([1.0, 2.0]), Tensor([3.0])
+    with pytest.raises(ValueError):
+        hvp(f, [a, b], [np.zeros(2)])
+    with pytest.raises(ValueError):
+        hvp(f, [a, b], [np.zeros(3), np.zeros(1)])
+
+
+def test_newton_step_multi_tensor_reaches_quadratic_minimum_in_one_step():
+    A = np.array([[4.0, 1.0], [1.0, 3.0]])
+    b_lin = np.array([2.0, 3.0])
+    c_lin = np.array([1.5])
+
+    def g(params):
+        w, s = params
+        quad = (w.reshape(1, 2) @ (Tensor(A) @ w.reshape(2, 1))).reshape(())
+        lin = (w * Tensor(b_lin)).sum()
+        s_term = (s ** 2).sum() - (s * Tensor(c_lin)).sum()
+        return quad - lin + s_term
+
+    w0 = Tensor([5.0, -2.0])
+    s0 = Tensor([1.0])
+    new_w, new_s = newton_step(g, [w0, s0], damping=0.0)
+    w_star = np.linalg.solve(A + A.T, b_lin)
+    s_star = c_lin / 2.0
+    np.testing.assert_allclose(new_w, w_star, atol=1e-6)
+    np.testing.assert_allclose(new_s, s_star, atol=1e-6)

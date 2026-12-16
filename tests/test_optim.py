@@ -183,3 +183,90 @@ def test_linear_warmup_ramps_then_holds():
         scheduler.step()
         lrs.append(optimizer.lr)
     assert lrs == [0.5, 1.0, 1.5, 2.0, 2.0, 2.0]
+
+
+@pytest.mark.parametrize(
+    "scheduler_cls, kwargs",
+    [
+        (StepLR, dict(step_size=2, gamma=0.5)),
+        (CosineAnnealingLR, dict(t_max=10, eta_min=0.1)),
+        (LinearWarmupLR, dict(warmup_steps=4)),
+    ],
+)
+def test_scheduler_state_dict_round_trip_matches_continued_stepping(scheduler_cls, kwargs):
+    model_a = Sequential(Linear(2, 2, seed=1))
+    optimizer_a = SGD(model_a.parameters(), lr=1.0)
+    scheduler_a = scheduler_cls(optimizer_a, **kwargs)
+    for _ in range(5):
+        scheduler_a.step()
+    state = scheduler_a.state_dict()
+
+    model_b = Sequential(Linear(2, 2, seed=2))
+    optimizer_b = SGD(model_b.parameters(), lr=1.0)
+    scheduler_b = scheduler_cls(optimizer_b, **kwargs)
+    scheduler_b.load_state_dict(state)
+    assert scheduler_b.last_epoch == scheduler_a.last_epoch
+    assert optimizer_b.lr == pytest.approx(optimizer_a.lr)
+
+    for _ in range(4):
+        scheduler_a.step()
+        scheduler_b.step()
+    assert optimizer_b.lr == pytest.approx(optimizer_a.lr)
+
+
+def test_resumed_training_with_scheduler_matches_uninterrupted_training_exactly(tmp_path):
+    from minigrad import save_training_state, load_training_state
+
+    rng = np.random.default_rng(0)
+    x = rng.uniform(-1, 1, size=(100, 2))
+    y = ((x[:, 0] * x[:, 1]) > 0).astype(np.float64).reshape(-1, 1)
+
+    def build():
+        model = Sequential(Linear(2, 8, seed=1), Tanh(), Linear(8, 1, seed=2))
+        optimizer = SGD(model.parameters(), lr=0.5)
+        scheduler = StepLR(optimizer, step_size=5, gamma=0.7)
+        return model, optimizer, scheduler
+
+    def run(model, optimizer, scheduler, num_epochs, losses):
+        for _ in range(num_epochs):
+            optimizer.zero_grad()
+            loss = mse_loss(model(Tensor(x)), Tensor(y))
+            loss.backward()
+            optimizer.step()
+            scheduler.step()
+            losses.append(loss.item())
+
+    model_a, opt_a, sched_a = build()
+    losses_a = []
+    run(model_a, opt_a, sched_a, 20, losses_a)
+
+    model_b, opt_b, sched_b = build()
+    losses_b = []
+    run(model_b, opt_b, sched_b, 10, losses_b)
+
+    path = tmp_path / "resume_with_scheduler.npz"
+    save_training_state(model_b, opt_b, path, scheduler=sched_b, epoch=10)
+
+    model_c, opt_c, sched_c = build()
+    metadata = load_training_state(model_c, opt_c, path, scheduler=sched_c)
+    assert int(metadata["epoch"]) == 10
+    assert opt_c.lr == pytest.approx(opt_b.lr)
+    assert sched_c.last_epoch == sched_b.last_epoch
+    run(model_c, opt_c, sched_c, 10, losses_b)
+
+    np.testing.assert_allclose(losses_a, losses_b, atol=1e-8)
+
+
+def test_load_training_state_with_scheduler_requires_saved_scheduler_state(tmp_path):
+    from minigrad import save_training_state, load_training_state
+
+    model = Sequential(Linear(2, 2, seed=1))
+    optimizer = SGD(model.parameters(), lr=0.1)
+    path = tmp_path / "no_scheduler.npz"
+    save_training_state(model, optimizer, path, epoch=1)
+
+    model2 = Sequential(Linear(2, 2, seed=2))
+    optimizer2 = SGD(model2.parameters(), lr=0.1)
+    scheduler2 = StepLR(optimizer2, step_size=2, gamma=0.5)
+    with pytest.raises(ValueError):
+        load_training_state(model2, optimizer2, path, scheduler=scheduler2)

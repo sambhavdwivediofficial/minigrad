@@ -228,6 +228,18 @@ class _LRScheduler:
     def get_last_lr(self) -> float:
         return self.optimizer.lr
 
+    def state_dict(self) -> dict:
+        return {
+            "base_lr": np.array(self.base_lr),
+            "last_epoch": np.array(self.last_epoch),
+            "current_lr": np.array(self.optimizer.lr),
+        }
+
+    def load_state_dict(self, state: dict) -> None:
+        self.base_lr = float(state["base_lr"])
+        self.last_epoch = int(state["last_epoch"])
+        self.optimizer.lr = float(state["current_lr"])
+
 
 class StepLR(_LRScheduler):
 
@@ -242,6 +254,17 @@ class StepLR(_LRScheduler):
         self.last_epoch += 1
         if self.last_epoch % self.step_size == 0:
             self.optimizer.lr *= self.gamma
+
+    def state_dict(self) -> dict:
+        state = super().state_dict()
+        state["step_size"] = np.array(self.step_size)
+        state["gamma"] = np.array(self.gamma)
+        return state
+
+    def load_state_dict(self, state: dict) -> None:
+        super().load_state_dict(state)
+        self.step_size = int(state["step_size"])
+        self.gamma = float(state["gamma"])
 
 
 class CosineAnnealingLR(_LRScheduler):
@@ -258,6 +281,17 @@ class CosineAnnealingLR(_LRScheduler):
         progress = min(self.last_epoch, self.t_max) / self.t_max
         self.optimizer.lr = self.eta_min + 0.5 * (self.base_lr - self.eta_min) * (1 + np.cos(np.pi * progress))
 
+    def state_dict(self) -> dict:
+        state = super().state_dict()
+        state["t_max"] = np.array(self.t_max)
+        state["eta_min"] = np.array(self.eta_min)
+        return state
+
+    def load_state_dict(self, state: dict) -> None:
+        super().load_state_dict(state)
+        self.t_max = int(state["t_max"])
+        self.eta_min = float(state["eta_min"])
+
 
 class LinearWarmupLR(_LRScheduler):
 
@@ -271,3 +305,12 @@ class LinearWarmupLR(_LRScheduler):
         self.last_epoch += 1
         fraction = min(self.last_epoch, self.warmup_steps) / self.warmup_steps
         self.optimizer.lr = self.base_lr * fraction
+
+    def state_dict(self) -> dict:
+        state = super().state_dict()
+        state["warmup_steps"] = np.array(self.warmup_steps)
+        return state
+
+    def load_state_dict(self, state: dict) -> None:
+        super().load_state_dict(state)
+        self.warmup_steps = int(state["warmup_steps"])
