@@ -143,6 +143,18 @@ def _unfold2d_backward_tensor(
     return total
 
 
+def _unfold1d_backward_tensor(
+    out_grad: "Tensor", kernel_size: int, stride: int, L: int, l_out: int
+) -> "Tensor":
+    total = None
+    for i in range(kernel_size):
+        window_slice = out_grad[:, :, :, i]
+        dilated = _dilate_axis(window_slice, axis=2, stride=stride)
+        placed = _place_at_offset(dilated, axis=2, offset=i, final_size=L)
+        total = placed if total is None else total + placed
+    return total
+
+
 class Tensor:
 
     __array_priority__ = 1000
@@ -508,6 +520,36 @@ class Tensor:
                             grad_full[:, :, i : i + stride * h_out : stride, j : j + stride * w_out : stride] += (
                                 out.grad[:, :, :, :, i, j]
                             )
+                    self._accumulate_grad(grad_full)
+
+        out._backward = _backward
+        return out
+
+    def unfold1d(self, kernel_size: int, stride: int = 1) -> "Tensor":
+        if self.data.ndim != 3:
+            raise ValueError(f"unfold1d requires a 3-D [N, C, L] tensor, got shape {self.data.shape}")
+        N, C, L = self.data.shape
+        if kernel_size > L:
+            raise ValueError(f"kernel_size={kernel_size} is larger than the input length ({L})")
+        l_out = (L - kernel_size) // stride + 1
+        s0, s1, s2 = self.data.strides
+        window_shape = (N, C, l_out, kernel_size)
+        window_strides = (s0, s1, s2 * stride, s2)
+        windows = np.lib.stride_tricks.as_strided(
+            self.data, shape=window_shape, strides=window_strides, writeable=False
+        )
+        value = windows.copy()
+        out = Tensor(value, self.requires_grad, (self,), "unfold1d")
+
+        def _backward():
+            if self.requires_grad:
+                if isinstance(out.grad, Tensor):
+                    grad_full = _unfold1d_backward_tensor(out.grad, kernel_size, stride, L, l_out)
+                    self._accumulate_grad(grad_full)
+                else:
+                    grad_full = np.zeros_like(self.data)
+                    for i in range(kernel_size):
+                        grad_full[:, :, i : i + stride * l_out : stride] += out.grad[:, :, :, i]
                     self._accumulate_grad(grad_full)
 
         out._backward = _backward

@@ -351,6 +351,73 @@ class AvgPool2d(Module):
         return windows.reshape(N, C, h_out, w_out, kH * kW).mean(axis=-1)
 
 
+def pad1d(x: Tensor, padding: int) -> Tensor:
+    if padding == 0:
+        return x
+    N, C, L = x.shape
+    zeros = Tensor(np.zeros((N, C, padding)))
+    return concatenate([zeros, x, zeros], axis=2)
+
+
+class Conv1d(Module):
+    def __init__(self, in_channels: int, out_channels: int, kernel_size: int, stride: int = 1, padding: int = 0, seed: int | None = None):
+        super().__init__()
+        if in_channels <= 0 or out_channels <= 0 or kernel_size <= 0:
+            raise ValueError("in_channels, out_channels, and kernel_size must be positive")
+        if stride <= 0 or padding < 0:
+            raise ValueError("stride must be positive and padding must be non-negative")
+        self.in_channels = in_channels
+        self.out_channels = out_channels
+        self.kernel_size = kernel_size
+        self.stride = stride
+        self.padding = padding
+        rng = np.random.default_rng(seed)
+        fan_in = in_channels * kernel_size
+        scale = np.sqrt(2.0 / fan_in)
+        self.weight = Tensor(
+            rng.normal(0.0, scale, (out_channels, in_channels, kernel_size)), requires_grad=True
+        )
+        self.bias = Tensor(np.zeros((1, out_channels, 1)), requires_grad=True)
+
+    def forward(self, x: Tensor) -> Tensor:
+        x = pad1d(x, self.padding)
+        windows = x.unfold1d(self.kernel_size, self.stride)
+        N, C, l_out, k = windows.shape
+        col = windows.transpose(0, 2, 1, 3).reshape(N, l_out, C * k)
+        weight_flat = self.weight.reshape(self.out_channels, C * k).transpose(1, 0)
+        out = col @ weight_flat
+        out = out.transpose(0, 2, 1)
+        return out + self.bias
+
+
+class MaxPool1d(Module):
+    def __init__(self, kernel_size: int, stride: int | None = None):
+        super().__init__()
+        if kernel_size <= 0:
+            raise ValueError("kernel_size must be positive")
+        self.kernel_size = kernel_size
+        self.stride = stride if stride is not None else kernel_size
+
+    def forward(self, x: Tensor) -> Tensor:
+        windows = x.unfold1d(self.kernel_size, self.stride)
+        N, C, l_out, k = windows.shape
+        return windows.reshape(N, C, l_out, k).max(axis=-1)
+
+
+class AvgPool1d(Module):
+    def __init__(self, kernel_size: int, stride: int | None = None):
+        super().__init__()
+        if kernel_size <= 0:
+            raise ValueError("kernel_size must be positive")
+        self.kernel_size = kernel_size
+        self.stride = stride if stride is not None else kernel_size
+
+    def forward(self, x: Tensor) -> Tensor:
+        windows = x.unfold1d(self.kernel_size, self.stride)
+        N, C, l_out, k = windows.shape
+        return windows.reshape(N, C, l_out, k).mean(axis=-1)
+
+
 class Embedding(Module):
     def __init__(self, num_embeddings: int, embedding_dim: int, seed: int | None = None):
         super().__init__()

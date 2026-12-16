@@ -3,6 +3,7 @@ from .nn import (
     Module, Linear, ReLU, Tanh, Sigmoid, Sequential, Flatten,
     Dropout, LayerNorm, BatchNorm1d,
     Conv2d, MaxPool2d, AvgPool2d, Embedding, pad2d,
+    Conv1d, MaxPool1d, AvgPool1d, pad1d,
     mse_loss, mae_loss, huber_loss, binary_cross_entropy_with_logits,
     softmax_cross_entropy, kl_divergence,
 )
@@ -30,6 +31,7 @@ __all__ = [
     "Module", "Linear", "ReLU", "Tanh", "Sigmoid", "Sequential", "Flatten",
     "Dropout", "LayerNorm", "BatchNorm1d",
     "Conv2d", "MaxPool2d", "AvgPool2d", "Embedding", "pad2d",
+    "Conv1d", "MaxPool1d", "AvgPool1d", "pad1d",
     "mse_loss", "mae_loss", "huber_loss", "binary_cross_entropy_with_logits",
     "softmax_cross_entropy", "kl_divergence",
     "RNNCell", "LSTMCell", "GRUCell", "RNN", "LSTM", "GRU",
