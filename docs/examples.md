@@ -116,7 +116,21 @@ The script procedurally draws small grayscale images containing a square, circle
 
 ---
 
-## 6. `char_lstm_demo.py`
+## 6. `cnn_1d_signal_classification.py` + `predict_cnn_1d_signal.py`
+
+Demonstrates: **`Conv1d` + `MaxPool1d`** on a 1-D sequence-classification task — the signal/audio/time-series counterpart to Section 5's image classification, using the exact same `unfold`-based machinery along one spatial axis instead of two (see [`docs/architecture.md`](architecture.md#11-unfold2d-and-unfold1d-the-hand-derived-ops-added-for-speed-and-for-1-d-signals)).
+
+```powershell
+python .\examples\cnn_1d_signal_classification.py
+python .\examples\predict_cnn_1d_signal.py
+python .\examples\predict_cnn_1d_signal.py --true-class square
+```
+
+The script generates synthetic sine, square, and sawtooth waveforms (plus Gaussian noise on the signal itself, so it isn't a trivial memorization task) and trains `Conv1d(1,8) -> ReLU -> MaxPool1d -> Conv1d(8,16) -> ReLU -> MaxPool1d -> Flatten -> Linear -> ReLU -> Linear` with `softmax_cross_entropy`. Typical result: **100% validation accuracy** within a handful of epochs — the three waveform shapes are easy to tell apart once the network has learned to recognize the right local patterns, which is exactly what `Conv1d`'s sliding windows are for. `predict_cnn_1d_signal.py` follows the same pattern as `predict_cnn_shapes.py`: rebuild the architecture, load the checkpoint, generate one (random or `--true-class`-forced) waveform, and report whether the prediction matches what was actually generated.
+
+---
+
+## 7. `char_lstm_demo.py`
 
 Demonstrates: **`Embedding` + `LSTM` (backpropagation-through-time) + gradient clipping + autoregressive generation** — a small, literal version of the "char-rnn" language models that were the state of the art for text generation before Transformers, and still the clearest way to see what a language model actually is: a next-token classifier, applied to its own output in a loop.
 
@@ -129,7 +143,7 @@ python .\examples\char_lstm_demo.py --hidden-size 128 --epochs 500
 
 ---
 
-## 7. `char_transformer_demo.py`
+## 8. `char_transformer_demo.py`
 
 Demonstrates: **`TransformerLM` (now built on true batched matmul, no Python loop over heads) + autoregressive generation with a fixed context window.**
 
@@ -142,7 +156,7 @@ Same idea as `char_lstm_demo.py` — next-character prediction on a short built-
 
 ---
 
-## 8. `resume_training_demo.py`
+## 9. `resume_training_demo.py`
 
 Demonstrates: **`save_training_state` / `load_training_state`** — resuming training with the optimizer's internal state (Adam's moment estimates, step count) intact, not just the model weights.
 
@@ -155,7 +169,7 @@ The script trains the same XOR-style model three ways: (1) for a first segment o
 
 ---
 
-## 9. `diagnostics_demo.py`
+## 10. `diagnostics_demo.py`
 
 Demonstrates: **`explain_nan`, `explain_gradient`, and `GradientDebugger`** — see [`docs/architecture.md`](architecture.md#12-diagnostics-making-the-graphs-own-structure-explain-itself) for why these are only straightforward to build because the graph is plain, inspectable Python objects.
 
@@ -187,20 +201,21 @@ Every training example other than `train_xor.py` now has a matching predict scri
 | `predict_spiral.py` | `artifacts/spiral_model.npz` | `python .\examples\predict_spiral.py 0.3 0.2` |
 | `predict_tabular.py` | `artifacts/tabular_model.npz` + `artifacts/tabular_model_norm_stats.npz` | `python .\examples\predict_tabular.py 3 1800 15 5.0` |
 | `predict_cnn_shapes.py` | `artifacts/cnn_shapes_model.npz` | `python .\examples\predict_cnn_shapes.py --true-class circle` |
+| `predict_cnn_1d_signal.py` | `artifacts/cnn_1d_signal_model.npz` | `python .\examples\predict_cnn_1d_signal.py --true-class square` |
 
-`predict_tabular.py` is the one with an extra moving part: `tabular_csv_demo.py` standardizes its features and target before training (zero mean, unit variance, computed from the training split only), so a raw input like "3 bedrooms, 1800 sqft" has to go through the *same* standardization before the model sees it, and the model's standardized-space output has to be converted back to a real price afterward. Rather than recomputing those statistics (which would require regenerating the exact same synthetic CSV, a fragile assumption), `tabular_csv_demo.py` now also saves them to a small companion `_norm_stats.npz` file next to the model checkpoint, and `predict_tabular.py` loads both. `predict_cnn_shapes.py` has no external image file to load — it draws a random (or `--true-class`-forced) shape the same way `cnn_shapes_classification.py` generates its training data, predicts it, and reports whether the prediction matches what was actually drawn.
+`predict_tabular.py` is the one with an extra moving part: `tabular_csv_demo.py` standardizes its features and target before training (zero mean, unit variance, computed from the training split only), so a raw input like "3 bedrooms, 1800 sqft" has to go through the *same* standardization before the model sees it, and the model's standardized-space output has to be converted back to a real price afterward. Rather than recomputing those statistics (which would require regenerating the exact same synthetic CSV, a fragile assumption), `tabular_csv_demo.py` now also saves them to a small companion `_norm_stats.npz` file next to the model checkpoint, and `predict_tabular.py` loads both. `predict_cnn_shapes.py` has no external image file to load — it draws a random (or `--true-class`-forced) shape the same way `cnn_shapes_classification.py` generates its training data, predicts it, and reports whether the prediction matches what was actually drawn. `predict_cnn_1d_signal.py` works the same way, one dimension down: it generates a random (or `--true-class`-forced) waveform rather than loading a signal file.
 
 ---
 
-## Shared machinery across the eight training scripts
+## Shared machinery across the nine training scripts
 
-(Sections 1–8 above. `diagnostics_demo.py`, Section 9, trains nothing — it exists purely to demonstrate `explain_nan` / `explain_gradient`.)
+(Sections 1–9 above. `diagnostics_demo.py`, Section 10, trains nothing — it exists purely to demonstrate `explain_nan` / `explain_gradient`.)
 
 | Piece | Where it lives | Used by |
 |---|---|---|
-| `TensorDataset` / `CSVDataset` / `DataLoader` | `minigrad.data` | regression, moons/spiral, tabular, char-LSTM, char-Transformer |
-| `Trainer` / `EarlyStopping` | `minigrad.engine` | regression, moons/spiral, tabular |
-| `save_checkpoint` / `load_checkpoint` | `minigrad.checkpoint` | all eight training scripts; every predict script |
+| `TensorDataset` / `CSVDataset` / `DataLoader` | `minigrad.data` | regression, moons/spiral, tabular, CNN-shapes, CNN-1D-signal, char-LSTM, char-Transformer |
+| `Trainer` / `EarlyStopping` | `minigrad.engine` | regression, moons/spiral, tabular, CNN-shapes, CNN-1D-signal |
+| `save_checkpoint` / `load_checkpoint` | `minigrad.checkpoint` | all nine training scripts; every predict script |
 | `save_training_state` / `load_training_state` | `minigrad.checkpoint` | `resume_training_demo.py` |
 | `plot_loss_curve` / `plot_decision_boundary` | `minigrad.visualization` | regression (loss curve), moons/spiral (boundary) |
 

@@ -196,7 +196,41 @@ python .\examples\cnn_shapes_classification.py --noise 0.15
 
 This example trains a small `Conv2d -> ReLU -> MaxPool2d` stack to classify procedurally drawn squares, circles, and crosses — the first real image-classification example in the project.
 
-## 10. Character-Level LSTM Language Model
+## 10. 1-D CNN Signal Classification
+
+### Train on Synthetic Sine / Square / Sawtooth Waveforms
+
+```powershell
+python .\examples\cnn_1d_signal_classification.py
+```
+
+### Use Longer Signals and More Epochs
+
+```powershell
+python .\examples\cnn_1d_signal_classification.py --length 128 --epochs 40
+```
+
+### Use a Noisier Dataset
+
+```powershell
+python .\examples\cnn_1d_signal_classification.py --noise 0.25
+```
+
+### Predict a Random Waveform
+
+```powershell
+python .\examples\predict_cnn_1d_signal.py
+```
+
+### Force a Specific Waveform
+
+```powershell
+python .\examples\predict_cnn_1d_signal.py --true-class square
+```
+
+This example trains a small `Conv1d -> ReLU -> MaxPool1d` stack to classify synthetic sine, square, and sawtooth waveforms — the 1-D, sequence/signal counterpart to Section 9's image classification, built on the same `unfold`-based windowing technique applied along one spatial axis instead of two.
+
+## 11. Character-Level LSTM Language Model
 
 ### Train and Generate Text
 
@@ -218,7 +252,7 @@ python .\examples\char_lstm_demo.py --generate-length 300
 
 This example trains an `Embedding -> LSTM -> Linear` character-level language model with gradient clipping, then generates text autoregressively — one character sampled at a time, fed back in as the next input.
 
-## 11. Predict Scripts (Every Trained Model)
+## 12. Predict Scripts (Every Trained Model)
 
 ### Regression
 
@@ -256,9 +290,21 @@ python .\examples\predict_cnn_shapes.py
 python .\examples\predict_cnn_shapes.py --true-class circle
 ```
 
+### CNN 1-D Signal (Random Test Waveform)
+
+```powershell
+python .\examples\predict_cnn_1d_signal.py
+```
+
+### CNN 1-D Signal (Force a Specific Waveform)
+
+```powershell
+python .\examples\predict_cnn_1d_signal.py --true-class square
+```
+
 **Note:** each predict script requires its matching example to have been run at least once first, so the checkpoint it loads exists.
 
-## 12. Transformer Text Generation
+## 13. Transformer Text Generation
 
 ### Train and Generate Text
 
@@ -274,7 +320,7 @@ python .\examples\char_transformer_demo.py --num-layers 3 --d-model 64 --epochs 
 
 This is the same next-character-prediction task as `char_lstm_demo.py`, trained through `TransformerLM` (attention) instead of `LSTM` (recurrence).
 
-## 13. Resumable Training
+## 14. Resumable Training
 
 ### Train, Save, Resume, and Compare Against an Uninterrupted Run
 
@@ -290,7 +336,7 @@ python .\examples\resume_training_demo.py --first-segment-epochs 300 --second-se
 
 This example proves `save_training_state` / `load_training_state` resume training exactly: it trains a model two ways (interrupted-and-resumed vs. uninterrupted) and prints both final losses, which match to within floating-point precision.
 
-## 14. Diagnostics: Explain a NaN or a Gradient
+## 15. Diagnostics: Explain a NaN or a Gradient
 
 ### Run All Five Demo Scenarios
 
