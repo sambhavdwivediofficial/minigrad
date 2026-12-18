@@ -447,16 +447,26 @@ class AvgPool1d(Module):
 
 
 class Embedding(Module):
-    def __init__(self, num_embeddings: int, embedding_dim: int, seed: int | None = None):
+    def __init__(self, num_embeddings: int, embedding_dim: int, seed: int | None = None, padding_idx: int | None = None):
         super().__init__()
         if num_embeddings <= 0 or embedding_dim <= 0:
             raise ValueError("num_embeddings and embedding_dim must be positive")
+        if padding_idx is not None and not (-num_embeddings <= padding_idx < num_embeddings):
+            raise ValueError(f"padding_idx={padding_idx} is out of range for num_embeddings={num_embeddings}")
         rng = np.random.default_rng(seed)
         self.weight = Tensor(rng.normal(0.0, 1.0, (num_embeddings, embedding_dim)), requires_grad=True)
+        self.padding_idx = None if padding_idx is None else padding_idx % num_embeddings
+        if self.padding_idx is not None:
+            self.weight.data[self.padding_idx] = 0.0
 
     def forward(self, indices) -> Tensor:
         indices = np.asarray(indices.data if isinstance(indices, Tensor) else indices, dtype=np.int64)
-        return self.weight[indices]
+        gathered = self.weight[indices]
+        if self.padding_idx is None:
+            return gathered
+        is_padding = (indices == self.padding_idx).reshape(indices.shape + (1,))
+        frozen = Tensor(gathered.data.copy())
+        return where(is_padding, frozen, gathered)
 
 
 def mse_loss(prediction: Tensor, target: Tensor) -> Tensor:

@@ -257,6 +257,69 @@ def test_embedding_rejects_invalid_dimensions():
         Embedding(4, 0)
 
 
+def test_embedding_padding_idx_initializes_row_to_zero():
+    emb = Embedding(5, 3, seed=0, padding_idx=2)
+    np.testing.assert_allclose(emb.weight.data[2], np.zeros(3))
+
+
+def test_embedding_padding_idx_negative_index_normalizes_like_numpy():
+    emb = Embedding(5, 3, seed=0, padding_idx=-1)
+    assert emb.padding_idx == 4
+    np.testing.assert_allclose(emb.weight.data[4], np.zeros(3))
+
+
+def test_embedding_padding_idx_rejects_out_of_range_index():
+    with pytest.raises(ValueError):
+        Embedding(5, 3, padding_idx=5)
+    with pytest.raises(ValueError):
+        Embedding(5, 3, padding_idx=-6)
+
+
+def test_embedding_padding_idx_blocks_gradient_to_that_row_only():
+    emb = Embedding(6, 4, seed=1, padding_idx=0)
+    idx = np.array([0, 1, 2, 0, 3])
+    loss = (emb(idx) * 2.0).sum()
+    loss.backward()
+
+    expected_grad = np.zeros((6, 4))
+    for i in idx:
+        if i != emb.padding_idx:
+            expected_grad[i] += 2.0
+    np.testing.assert_allclose(emb.weight.grad, expected_grad)
+    np.testing.assert_allclose(emb.weight.grad[emb.padding_idx], np.zeros(4))
+
+
+def test_embedding_padding_idx_forward_value_unaffected_by_masking():
+    emb = Embedding(6, 4, seed=2, padding_idx=0)
+    emb.weight.data[0] = np.array([1.0, 2.0, 3.0, 4.0])
+    idx = np.array([0, 1, 0])
+    out = emb(idx)
+    np.testing.assert_allclose(out.data[0], emb.weight.data[0])
+    np.testing.assert_allclose(out.data[2], emb.weight.data[0])
+
+
+def test_embedding_gradcheck_unaffected_when_padding_idx_not_indexed():
+    def forward(w):
+        emb = Embedding(5, 3, seed=0, padding_idx=1)
+        emb.weight = w
+        return (emb(np.array([0, 2, 3, 4])) ** 2).sum()
+
+    w = Tensor(np.random.randn(5, 3), requires_grad=True)
+    assert gradcheck(forward, w).passed
+
+
+def test_embedding_padding_idx_supports_create_graph():
+    emb = Embedding(5, 3, seed=0, padding_idx=1)
+    idx = np.array([0, 1, 2])
+    loss = (emb(idx) ** 2).sum()
+    loss.backward(create_graph=True)
+    assert isinstance(emb.weight.grad, Tensor)
+    scalar = (emb.weight.grad ** 2).sum()
+    emb.weight.grad = None
+    scalar.backward()
+    assert np.all(np.isfinite(emb.weight.grad))
+
+
 def test_tiny_cnn_end_to_end_forward_shape():
     model = Sequential(
         Conv2d(1, 4, kernel_size=3, padding=1, seed=1),
