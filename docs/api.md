@@ -116,8 +116,8 @@ Zero-pads a `[N, C, L]` tensor by `padding` on both ends of `L`. *Composed* (via
 ### `class MaxPool1d(kernel_size, stride=None)` / `class AvgPool1d(kernel_size, stride=None)`
 Non-overlapping (or strided) 1-D pooling over `[N, C, L]`. `stride` defaults to `kernel_size`. *Composed* via `.unfold1d()` + `reshape` + `.max(axis=-1)` / `.mean(axis=-1)` — the 1-D counterparts of `MaxPool2d`/`AvgPool2d`.
 
-### `class Embedding(num_embeddings, embedding_dim, seed=None)`
-A lookup table: `forward(indices)` returns `weight[indices]` via `Tensor.__getitem__`'s fancy-indexing gradient (repeated indices correctly accumulate gradient — this is literally what makes a gather differentiable). `indices` is a plain integer array (or `Tensor` of indices), any shape; output shape is `indices.shape + (embedding_dim,)`.
+### `class Embedding(num_embeddings, embedding_dim, seed=None, padding_idx=None)`
+A lookup table: `forward(indices)` returns `weight[indices]` via `Tensor.__getitem__`'s fancy-indexing gradient (repeated indices correctly accumulate gradient — this is literally what makes a gather differentiable). `indices` is a plain integer array (or `Tensor` of indices), any shape; output shape is `indices.shape + (embedding_dim,)`. If `padding_idx` is given, that row of `weight` is initialized to zero and is never updated by gradient descent — *composed* via `where()` treating the gathered output at that row as a constant (same "route gradient to whichever branch was selected" trick `where` already uses elsewhere), so no new hand-derived backward rule was needed. Raises `ValueError` if `padding_idx` is out of range for `num_embeddings` (negative indices are normalized like NumPy's own indexing).
 
 ### Loss functions
 | Function | Signature | Notes |
