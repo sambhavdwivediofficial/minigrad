@@ -270,6 +270,34 @@ class BatchNorm1d(Module):
         return normalized * self.gamma + self.beta
 
 
+class BatchNorm2d(Module):
+
+    def __init__(self, num_features: int, eps: float = 1e-5, momentum: float = 0.1):
+        super().__init__()
+        self.eps = float(eps)
+        self.momentum = float(momentum)
+        self.gamma = Tensor(np.ones((1, num_features, 1, 1)), requires_grad=True)
+        self.beta = Tensor(np.zeros((1, num_features, 1, 1)), requires_grad=True)
+        self.register_buffer("running_mean", np.zeros((1, num_features, 1, 1)))
+        self.register_buffer("running_var", np.ones((1, num_features, 1, 1)))
+
+    def forward(self, x: Tensor) -> Tensor:
+        if self.training:
+            batch_mean = x.mean(axis=(0, 2, 3), keepdims=True)
+            centered = x - batch_mean
+            batch_var = (centered * centered).mean(axis=(0, 2, 3), keepdims=True)
+            running_mean = self.buffer("running_mean")
+            running_var = self.buffer("running_var")
+            self.set_buffer("running_mean", (1 - self.momentum) * running_mean + self.momentum * batch_mean.data)
+            self.set_buffer("running_var", (1 - self.momentum) * running_var + self.momentum * batch_var.data)
+            normalized = centered / (batch_var + self.eps) ** 0.5
+        else:
+            running_mean = Tensor(self.buffer("running_mean"))
+            running_var = Tensor(self.buffer("running_var"))
+            normalized = (x - running_mean) / (running_var + self.eps) ** 0.5
+        return normalized * self.gamma + self.beta
+
+
 class Sequential(Module):
     def __init__(self, *layers: Module):
         super().__init__()

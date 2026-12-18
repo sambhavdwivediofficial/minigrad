@@ -1,7 +1,7 @@
 from .tensor import Tensor, where, concatenate, stack
 from .nn import (
     Module, Linear, ReLU, Tanh, Sigmoid, Sequential, Flatten,
-    Dropout, LayerNorm, BatchNorm1d,
+    Dropout, LayerNorm, BatchNorm1d, BatchNorm2d,
     Conv2d, MaxPool2d, AvgPool2d, Embedding, pad2d,
     Conv1d, MaxPool1d, AvgPool1d, pad1d,
     mse_loss, mae_loss, huber_loss, binary_cross_entropy_with_logits,
@@ -29,7 +29,7 @@ from .engine import Trainer, History, EarlyStopping, binary_accuracy, multiclass
 __all__ = [
     "Tensor", "where", "concatenate", "stack",
     "Module", "Linear", "ReLU", "Tanh", "Sigmoid", "Sequential", "Flatten",
-    "Dropout", "LayerNorm", "BatchNorm1d",
+    "Dropout", "LayerNorm", "BatchNorm1d", "BatchNorm2d",
     "Conv2d", "MaxPool2d", "AvgPool2d", "Embedding", "pad2d",
     "Conv1d", "MaxPool1d", "AvgPool1d", "pad1d",
     "mse_loss", "mae_loss", "huber_loss", "binary_cross_entropy_with_logits",

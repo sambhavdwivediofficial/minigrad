@@ -92,6 +92,9 @@ Normalizes each sample over its **last** dimension, then applies a learned `gamm
 ### `class BatchNorm1d(num_features, eps=1e-5, momentum=0.1)`
 Normalizes each feature over the **batch** dimension at train time (and updates the `running_mean` / `running_var` buffers with the given `momentum`); at eval time, normalizes using the stored running statistics instead. 2-D input `[batch, num_features]` only.
 
+### `class BatchNorm2d(num_features, eps=1e-5, momentum=0.1)`
+The `[N, C, H, W]` counterpart to `BatchNorm1d`: normalizes each channel over the **batch and spatial** dimensions (`axis=(0, 2, 3)`) at train time, with `running_mean`/`running_var`/`gamma`/`beta` all shaped `(1, num_features, 1, 1)` so they broadcast directly against a 4-D input; at eval time, normalizes using the stored running statistics instead, exactly like `BatchNorm1d`. *Composed* — same `mean`/`centered**2`/`**0.5` expression as `BatchNorm1d`, just reducing over three axes instead of one.
+
 ### `class Sequential(*layers)`
 `forward(x)` applies every layer in order. `.layers` is a plain Python list (so `model.layers[i]` works).
 

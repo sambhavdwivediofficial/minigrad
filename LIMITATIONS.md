@@ -17,7 +17,7 @@
 - There is no third-order (or higher) autodiff: the "smooth" ops (`tanh`, `sigmoid`, `exp`, `log`, `**`) recompute their local derivative as a differentiable expression of the input and so do, in principle, support it, but this has not been tested or documented beyond second order.
 
 ## Modules
-- `BatchNorm1d` assumes 2-D input `[batch, features]` only.
+- `BatchNorm1d` assumes 2-D input `[batch, features]` only; `BatchNorm2d` now covers the `[N, C, H, W]` case `Conv2d`/`MaxPool2d` produce, normalizing per channel over `(N, H, W)` the same way `BatchNorm1d` normalizes per feature over `N` — see `tests/test_nn_modules.py`. There is still no `BatchNorm3d`/`InstanceNorm`/`GroupNorm`.
 - `Dropout` uses its own NumPy RNG instance per layer (seeded at construction) rather than a single global RNG; this keeps layers independently reproducible but means two `Dropout` layers with the same seed draw identical masks.
 - Parameters and buffers are both included in checkpoints; only parameters are returned by `.parameters()`.
 

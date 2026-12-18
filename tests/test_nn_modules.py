@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from minigrad import (
     Tensor, gradcheck, Linear, Sequential, Tanh, ReLU, Flatten,
-    Dropout, LayerNorm, BatchNorm1d, save_checkpoint, load_checkpoint,
+    Dropout, LayerNorm, BatchNorm1d, BatchNorm2d, save_checkpoint, load_checkpoint,
 )
 
 
@@ -80,6 +80,79 @@ def test_batchnorm_gradcheck_both_modes():
     bn.eval()
     x2 = Tensor(np.random.randn(5, 3), requires_grad=True)
     assert gradcheck(lambda t: (bn(t) ** 2).sum(), x2).passed
+
+
+def test_batchnorm2d_train_mode_normalizes_per_channel():
+    bn = BatchNorm2d(3)
+    bn.train()
+    x = Tensor(np.random.randn(4, 3, 5, 5) * 4 + 2)
+    out = bn(x)
+    np.testing.assert_allclose(out.data.mean(axis=(0, 2, 3)), np.zeros(3), atol=1e-6)
+    np.testing.assert_allclose(out.data.var(axis=(0, 2, 3)), np.ones(3), atol=1e-2)
+
+
+def test_batchnorm2d_updates_running_stats_only_in_train_mode():
+    bn = BatchNorm2d(3)
+    before = bn.buffer("running_mean").copy()
+    bn.train()
+    bn(Tensor(np.random.randn(4, 3, 5, 5) * 5 + 10))
+    after_train = bn.buffer("running_mean").copy()
+    assert not np.allclose(before, after_train)
+
+    bn.eval()
+    bn(Tensor(np.random.randn(4, 3, 5, 5) * 5 + 10))
+    after_eval = bn.buffer("running_mean").copy()
+    np.testing.assert_allclose(after_train, after_eval, err_msg="eval-mode forward must not update running stats")
+
+
+def test_batchnorm2d_gradcheck_both_modes():
+    bn = BatchNorm2d(3)
+    bn.train()
+    x = Tensor(np.random.randn(2, 3, 4, 4), requires_grad=True)
+    assert gradcheck(lambda t: (bn(t) ** 2).sum(), x).passed
+    bn.eval()
+    x2 = Tensor(np.random.randn(2, 3, 4, 4), requires_grad=True)
+    assert gradcheck(lambda t: (bn(t) ** 2).sum(), x2).passed
+
+
+def test_batchnorm2d_second_derivative_is_finite_in_both_modes():
+    bn = BatchNorm2d(2)
+    bn.train()
+    x = Tensor(np.random.randn(3, 2, 4, 4), requires_grad=True)
+    out = (bn(x) ** 2).sum()
+    out.backward(create_graph=True)
+    assert isinstance(x.grad, Tensor)
+    scalar = (x.grad ** 2).sum()
+    x.grad = None
+    scalar.backward()
+    assert np.all(np.isfinite(x.grad))
+
+
+def test_batchnorm2d_checkpoint_round_trips_parameters_and_buffers(tmp_path):
+    def build():
+        return Sequential(
+            Tanh(),
+            BatchNorm2d(3),
+        )
+
+    model = build()
+    model.train()
+    x = Tensor(np.random.randn(6, 3, 4, 4) * 3 + 1)
+    for _ in range(5):
+        model(x)
+
+    model.eval()
+    expected_output = model(x).data.copy()
+    path = tmp_path / "bn2d_model.npz"
+    save_checkpoint(model, path)
+
+    restored = build()
+    load_checkpoint(restored, path)
+    restored.eval()
+
+    for name, value in model.state_dict().items():
+        np.testing.assert_allclose(restored.state_dict()[name], value)
+    np.testing.assert_allclose(restored(x).data, expected_output)
 
 
 def test_dropout_identity_when_p_zero():

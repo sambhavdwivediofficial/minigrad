@@ -153,13 +153,14 @@ python .\examples\diagnostics_demo.py
 - All three tools exist because this engine's computation graph is plain, inspectable Python objects rather than a compiled trace — see `docs/architecture.md` for why that makes them straightforward here and unusually hard to build on top of a compiled framework.
 - **Second-order autodiff is now complete for every layer in the project.** `Tensor.__getitem__` supports `create_graph=True` for any indexing pattern (a differentiable scatter via a constant one-hot matrix and a single matmul), and `Tensor.unfold2d` supports it too, including through overlapping windows (a "dilate, then zero-pad" construction borrowed from how transposed convolutions work, built entirely from `reshape`/`concatenate`/`+`). That closes the last gap: `Linear`, `LayerNorm`, `BatchNorm1d`, `Dropout`, `Embedding`, `Conv2d`, `MaxPool2d`, `AvgPool2d`, every loss function, and the full `RNN`/`LSTM`/`GRU` sequence wrappers all support second-order gradients now — `hessian()` through a real `Conv2d` comes out symmetric, which only happens if the computation is actually correct. See `docs/architecture.md` and `LIMITATIONS.md`.
 
-## 1-D convolutions, scheduler checkpoints, and whole-model Hessians
+## 1-D convolutions, BatchNorm2d, scheduler checkpoints, and whole-model Hessians
 
 ```powershell
 python -m pytest tests/test_conv1d.py -q
 ```
 
 - **`Conv1d`, `MaxPool1d`, `AvgPool1d`:** the same convolutional machinery `Conv2d`/`MaxPool2d`/`AvgPool2d` use, specialized to 1-D sequence/signal data (audio, time series) instead of images, via a new `Tensor.unfold1d` — the 1-D analogue of `unfold2d`, same vectorized `as_strided` forward pass and the same dilate-then-place second-order construction, just along one spatial axis. Fully gradient-checked, first- and second-order, in `tests/test_conv1d.py`.
+- **`BatchNorm2d`:** the `[N, C, H, W]` counterpart to `BatchNorm1d`, for use after `Conv2d`/`MaxPool2d` — same composed `mean`/`**2`/`**0.5` expression, just reducing over the batch and spatial axes `(0, 2, 3)` instead of only the batch axis. See `tests/test_nn_modules.py`.
 - **`StepLR`/`CosineAnnealingLR`/`LinearWarmupLR` now implement `state_dict()`/`load_state_dict()`**, and `save_training_state`/`load_training_state` take an optional `scheduler=` argument — a resumed run now restores its exact position in the LR schedule, not just the model and optimizer. See `tests/test_optim.py::test_resumed_training_with_scheduler_matches_uninterrupted_training_exactly`.
 - **`hvp`/`hessian`/`newton_step` now accept a list of `Tensor`s of any shapes**, not just one hand-flattened 1-D vector — so `hessian(loss_fn, list(model.parameters()))` works directly, flattening and concatenating internally and returning results unflattened back into the original shapes. The single-1-D-`Tensor` case is unchanged. See `minigrad/autograd.py` and `tests/test_second_order.py`.
 
