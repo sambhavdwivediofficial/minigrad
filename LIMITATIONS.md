@@ -29,7 +29,7 @@
 ## Data / training engine
 - `CSVDataset` accepts clean, fully numeric CSV files only: no missing-value imputation, no categorical encoding, no header-based column selection (indices only).
 - `DataLoader` shuffling uses a single `numpy.random.Generator`; it is reproducible given a seed but is not multi-process-safe (there is no multi-process loading at all).
-- `Trainer` is single-process, single-device, and holds the entire batch's forward graph in memory; there is no gradient accumulation across batches.
+- `Trainer` is single-process, single-device, and holds each micro-batch's forward graph in memory. It now supports gradient accumulation (`accumulation_steps=` in its constructor): for a mean-reduction loss and equal-sized micro-batches this is an exact, bit-for-bit equivalent of one larger batch, not an approximation — see `tests/test_data_engine.py`.
 
 ## CNN / RNN / Attention
 - `Conv2d` / `MaxPool2d` / `AvgPool2d` now extract their sliding windows with `Tensor.unfold2d`, which uses `numpy.lib.stride_tricks.as_strided` to build every window as a single, zero-copy, vectorized NumPy view (no Python loop over output positions at all). The only remaining Python loop is inside `unfold2d`'s *backward* pass, over `kernel_size * kernel_size` offsets — independent of image resolution, so it stays small even as images grow. `tests/test_conv.py::test_conv2d_matches_reference_loop_implementation` checks the new path is numerically identical to the original loop-based one it replaced. `unfold2d` also supports `create_graph=True` now, including through overlapping windows (see "Second-order autodiff" above).

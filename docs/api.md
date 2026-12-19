@@ -228,8 +228,8 @@ Plain dataclass: `.train_loss`, `.val_loss`, `.train_metrics`, `.val_metrics` �
 - `multiclass_accuracy(predictions, targets) -> float` — for `softmax_cross_entropy`-style models (`predictions: [batch, num_classes]` logits, `targets`: integer class indices).
 - `r_squared(predictions, targets) -> float` — coefficient of determination, for regression.
 
-### `class Trainer(model, optimizer, loss_fn, metric_fns=None, scheduler=None, grad_clip=None)`
-`loss_fn(predictions, targets) -> Tensor`; `metric_fns`: `dict[str, Callable[[Tensor, targets], float]]`.
+### `class Trainer(model, optimizer, loss_fn, metric_fns=None, scheduler=None, grad_clip=None, accumulation_steps=1)`
+`loss_fn(predictions, targets) -> Tensor`; `metric_fns`: `dict[str, Callable[[Tensor, targets], float]]`. `accumulation_steps` (default `1`, meaning no accumulation) lets a large effective batch be simulated from several smaller micro-batches: the loss from each micro-batch is divided by `accumulation_steps` before `.backward()`, gradients accumulate across that many consecutive batches (no `zero_grad()` in between), and the optimizer only steps once the group is complete (or the epoch's last batch is reached, so a group that doesn't evenly divide the loader still gets its gradient applied rather than silently dropped). For a mean-reduction loss (`mse_loss`, etc.) and equal-sized micro-batches, this is **exactly** equivalent to running one single batch of size `accumulation_steps * batch_size` — not merely similar — see `tests/test_data_engine.py::test_trainer_gradient_accumulation_matches_one_large_batch_exactly`, which checks the resulting parameters bit-for-bit. Raises `ValueError` if `accumulation_steps < 1`.
 
 `.fit(train_loader, val_loader=None, epochs=100, early_stopping=None, checkpoint_path=None, verbose_every=1) -> History` — runs the full train/validate loop, restores the best (lowest `val_loss`) `state_dict()` at the end if a `val_loader` was given, and saves a checkpoint if `checkpoint_path` is given. See [`docs/architecture.md`](architecture.md#6-trainer-the-loop-decoupled-from-the-model).
 
