@@ -83,13 +83,17 @@ class Trainer:
         metric_fns: Optional[dict] = None,
         scheduler=None,
         grad_clip: Optional[float] = None,
+        accumulation_steps: int = 1,
     ):
+        if accumulation_steps < 1:
+            raise ValueError("accumulation_steps must be >= 1")
         self.model = model
         self.optimizer = optimizer
         self.loss_fn = loss_fn
         self.metric_fns = metric_fns or {}
         self.scheduler = scheduler
         self.grad_clip = grad_clip
+        self.accumulation_steps = accumulation_steps
         self.history = History()
 
     def _run_epoch(self, loader, train: bool):
@@ -97,19 +101,28 @@ class Trainer:
         total_loss = 0.0
         total_count = 0
         metric_totals = {name: 0.0 for name in self.metric_fns}
+        num_batches = len(loader)
 
-        for x_batch, y_batch in loader:
+        if train:
+            self.optimizer.zero_grad()
+        micro_step = 0
+
+        for batch_index, (x_batch, y_batch) in enumerate(loader):
             x = Tensor(x_batch)
             batch_size = x_batch.shape[0]
-            if train:
-                self.optimizer.zero_grad()
             predictions = self.model(x)
             loss = self.loss_fn(predictions, y_batch)
+
             if train:
-                loss.backward()
-                if self.grad_clip is not None:
-                    clip_grad_norm_(self.optimizer.parameters, self.grad_clip)
-                self.optimizer.step()
+                (loss / self.accumulation_steps).backward()
+                micro_step += 1
+                is_last_batch = batch_index == num_batches - 1
+                if micro_step == self.accumulation_steps or is_last_batch:
+                    if self.grad_clip is not None:
+                        clip_grad_norm_(self.optimizer.parameters, self.grad_clip)
+                    self.optimizer.step()
+                    self.optimizer.zero_grad()
+                    micro_step = 0
 
             total_loss += loss.item() * batch_size
             total_count += batch_size

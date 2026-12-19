@@ -2,6 +2,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 *.egg-info/
+z@Z
 build/
 dist/
 artifacts/

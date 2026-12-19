@@ -96,6 +96,69 @@ def test_trainer_reduces_validation_loss_on_xor():
     assert history.val_metrics[-1]["acc"] > 0.85
 
 
+def test_trainer_gradient_accumulation_matches_one_large_batch_exactly():
+    rng = np.random.default_rng(0)
+    x = rng.uniform(-1, 1, size=(64, 2))
+    y = ((x[:, 0] * x[:, 1]) > 0).astype(np.float64).reshape(-1, 1)
+
+    def build_model():
+        return Sequential(Linear(2, 8, seed=1), Tanh(), Linear(8, 1, seed=2))
+
+    model_accum = build_model()
+    loader_accum = DataLoader(TensorDataset(x, y), batch_size=16, shuffle=False, drop_last=True)
+    trainer_accum = Trainer(model_accum, SGD(model_accum.parameters(), lr=0.1), mse_loss, accumulation_steps=4)
+    trainer_accum.fit(loader_accum, epochs=1, verbose_every=0)
+
+    model_full = build_model()
+    loader_full = DataLoader(TensorDataset(x, y), batch_size=64, shuffle=False, drop_last=True)
+    trainer_full = Trainer(model_full, SGD(model_full.parameters(), lr=0.1), mse_loss, accumulation_steps=1)
+    trainer_full.fit(loader_full, epochs=1, verbose_every=0)
+
+    for p_accum, p_full in zip(model_accum.parameters(), model_full.parameters()):
+        np.testing.assert_allclose(p_accum.data, p_full.data, atol=1e-10)
+
+
+def test_trainer_gradient_accumulation_runs_multiple_epochs_and_uneven_final_group():
+    rng = np.random.default_rng(2)
+    x = rng.uniform(-1, 1, size=(50, 2))
+    y = ((x[:, 0] * x[:, 1]) > 0).astype(np.float64).reshape(-1, 1)
+    loader = DataLoader(TensorDataset(x, y), batch_size=8, shuffle=False, drop_last=False)
+
+    model = Sequential(Linear(2, 8, seed=1), Tanh(), Linear(8, 1, seed=2))
+    trainer = Trainer(model, SGD(model.parameters(), lr=0.1), mse_loss, accumulation_steps=3)
+    history = trainer.fit(loader, epochs=5, verbose_every=0)
+    assert len(history.train_loss) == 5
+    assert all(np.isfinite(v) for v in history.train_loss)
+
+
+def test_trainer_accumulation_steps_one_matches_unaccumulated_training_exactly():
+    rng = np.random.default_rng(3)
+    x = rng.uniform(-1, 1, size=(40, 2))
+    y = ((x[:, 0] * x[:, 1]) > 0).astype(np.float64).reshape(-1, 1)
+
+    def build_model():
+        return Sequential(Linear(2, 8, seed=1), Tanh(), Linear(8, 1, seed=2))
+
+    model_a = build_model()
+    loader_a = DataLoader(TensorDataset(x, y), batch_size=8, shuffle=False)
+    trainer_a = Trainer(model_a, SGD(model_a.parameters(), lr=0.1), mse_loss)
+    trainer_a.fit(loader_a, epochs=3, verbose_every=0)
+
+    model_b = build_model()
+    loader_b = DataLoader(TensorDataset(x, y), batch_size=8, shuffle=False)
+    trainer_b = Trainer(model_b, SGD(model_b.parameters(), lr=0.1), mse_loss, accumulation_steps=1)
+    trainer_b.fit(loader_b, epochs=3, verbose_every=0)
+
+    for p_a, p_b in zip(model_a.parameters(), model_b.parameters()):
+        np.testing.assert_allclose(p_a.data, p_b.data, atol=1e-12)
+
+
+def test_trainer_rejects_invalid_accumulation_steps():
+    model = Sequential(Linear(2, 2, seed=1))
+    with pytest.raises(ValueError):
+        Trainer(model, SGD(model.parameters(), lr=0.1), mse_loss, accumulation_steps=0)
+
+
 def test_trainer_restores_best_checkpoint_not_last_epoch(tmp_path):
     rng = np.random.default_rng(1)
     x = rng.uniform(-1, 1, size=(200, 2))

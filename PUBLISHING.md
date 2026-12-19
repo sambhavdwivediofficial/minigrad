@@ -18,7 +18,7 @@ From the project root:
 ```powershell
 python -m build
 ```
-This creates `dist/minigrad_framework-0.3.0-py3-none-any.whl` and `dist/minigrad-framework-0.3.0.tar.gz`.
+This creates `dist/minigrad_framework-0.4.0-py3-none-any.whl` and `dist/minigrad-framework-0.4.0.tar.gz`.
 
 ## 3. (Recommended) Upload to TestPyPI first
 
